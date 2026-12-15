@@ -9,6 +9,9 @@ import {
   type FortnitePlaylist,
 } from "./fortnite.types";
 import { LiveCacheService } from "../data-intel/cache/live-cache.service";
+import { SourceRightsService } from "../data-intel/source-rights.service";
+
+const FORTNITE_RIGHTS_SOURCE_ID = "fortnite_api_com";
 
 interface CachedLiveValue<T> {
   data: T;
@@ -26,9 +29,34 @@ const LIVE_CACHE_KEYS = {
 export class FortniteService {
   private liveSnapshot: FortniteMetaResponse | null = null;
 
-  constructor(private readonly liveCacheService: LiveCacheService) {}
+  constructor(
+    private readonly liveCacheService: LiveCacheService,
+    private readonly sourceRightsService: SourceRightsService,
+  ) {}
 
-  getMeta(): FortniteMetaResponse {
+  private async hasApprovedRights(): Promise<boolean> {
+    try {
+      const source = await this.sourceRightsService.getSourceById(
+        FORTNITE_RIGHTS_SOURCE_ID,
+      );
+      return (
+        source?.approvalStatus === "APPROVED" &&
+        source.commercialAllowed === true
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  async getMeta(): Promise<FortniteMetaResponse> {
+    const rightsApproved = await this.hasApprovedRights();
+    if (!rightsApproved) {
+      // Fail closed: never serve stale snapshots or cached live data while the
+      // source is not confirmed by the rights registry.
+      this.clearSnapshot();
+      return this.lockedResponse();
+    }
+
     if (this.liveSnapshot !== null) {
       return this.liveSnapshot;
     }
@@ -102,6 +130,29 @@ export class FortniteService {
         mode: "LIVE_TTL",
         cachedAt,
         expiresAt,
+      },
+    };
+  }
+
+  private lockedResponse(): FortniteMetaResponse {
+    return {
+      gameSlug: "fortnite",
+      status: "IN_DEVELOPMENT",
+      lastSyncedAt: null,
+      source: {
+        sourceName: FORTNITE_SOURCE_METADATA.sourceName,
+        licenseType: FORTNITE_SOURCE_METADATA.licenseType,
+        commercialUseAllowed: false,
+        licenseReviewed: false,
+      },
+      mapImages: null,
+      pois: [],
+      news: [],
+      playlists: [],
+      cache: {
+        mode: "LIVE_TTL",
+        cachedAt: null,
+        expiresAt: null,
       },
     };
   }

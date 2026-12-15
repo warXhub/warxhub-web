@@ -15,7 +15,6 @@ import { AutoSyncService } from "./ingestion/auto-sync.service";
 import { AutoPipelineRepository } from "./publishing/auto-pipeline.repository";
 import { DataIntelProposalsController } from "./proposals/proposals.controller";
 import { DataIntelProposalsService } from "./proposals/proposals.service";
-import { SourceRightsService } from "./source-rights.service";
 
 @Module({
   imports: [FortniteModule, LiveCacheModule],
@@ -31,7 +30,6 @@ import { SourceRightsService } from "./source-rights.service";
     ApiFortniteConnector,
     ApiFortniteLiveService,
     AutoPipelineRepository,
-    SourceRightsService,
     AdminTokenGuard,
     WarzoneConnector,
     Bf6Connector,

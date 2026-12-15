@@ -37,6 +37,7 @@ import {
   validateGameDataRecord,
   validateFortniteMetadataRecord,
   type NormalizedGameRecord,
+  type SourceAuthorization,
 } from "../validation/guardrail-validator";
 import type { FortniteLiveSnapshot } from "../../fortnite/fortnite.types";
 
@@ -87,9 +88,15 @@ function entryInput(
   gameSlug: IntelGameSlug,
   runId: string,
   index: number,
+  authorization: SourceAuthorization,
   forcedQuarantineReason?: string,
 ): PipelineEntryInput {
-  const validation = validateGameDataRecord(gameSlug, source, rawRecord);
+  const validation = validateGameDataRecord(
+    gameSlug,
+    source,
+    rawRecord,
+    authorization,
+  );
   const record = validation.record;
   const rawType = isRecord(rawRecord) ? rawRecord.entityType : undefined;
   const entityType =
@@ -352,6 +359,7 @@ export class AutoSyncService implements OnModuleInit, OnModuleDestroy {
     let fortniteSnapshot: FortniteLiveSnapshot | null = null;
     let rightsCheckCompleted = !source.rightsSourceId;
     let rightsStatus: SourceRightsStatus = "UNVERIFIED";
+    let rightsConfirmed = false;
     let canPersistRecords = this.databaseService.isConfigured();
     let canDisplayLiveData = true;
     let canHostImages = true;
@@ -368,6 +376,9 @@ export class AutoSyncService implements OnModuleInit, OnModuleDestroy {
           source.rightsSourceId,
         );
         rightsStatus = sourceRights?.approvalStatus ?? "UNVERIFIED";
+        rightsConfirmed =
+          sourceRights?.approvalStatus === "APPROVED" &&
+          sourceRights.commercialAllowed === true;
         canPersistRecords =
           canPersistRecords &&
           (await this.isSourceActionAllowed(
@@ -383,6 +394,11 @@ export class AutoSyncService implements OnModuleInit, OnModuleDestroy {
           "HOST_IMAGES",
         );
         rightsCheckCompleted = true;
+        if (!rightsConfirmed) {
+          this.logger.warn(
+            `Source ${source.rightsSourceId} is not confirmed for publishing (approval=${rightsStatus}); records will be quarantined.`,
+          );
+        }
         if (!canDisplayLiveData && connector === this.fortniteConnector) {
           this.memoryLiveRecords.fortnite.clear();
           this.fortniteService.clearSnapshot();
@@ -441,7 +457,13 @@ export class AutoSyncService implements OnModuleInit, OnModuleDestroy {
       let fortniteBatchQuarantineReason: string | undefined;
       if (connector === this.fortniteConnector) {
         const failedRecord = records
-          .map((record) => validateFortniteMetadataRecord(source, record))
+          .map((record) =>
+            validateFortniteMetadataRecord(
+              source,
+              record,
+              { rightsStatus, rightsConfirmed },
+            ),
+          )
           .find((validation) => validation.outcome === "QUARANTINE");
         if (failedRecord?.outcome === "QUARANTINE") {
           fortniteBatchQuarantineReason =
@@ -456,6 +478,7 @@ export class AutoSyncService implements OnModuleInit, OnModuleDestroy {
           connector.gameSlug,
           runId,
           index,
+          { rightsStatus, rightsConfirmed },
           fortniteBatchQuarantineReason,
         );
         const entryId = randomUUID();
@@ -535,15 +558,22 @@ export class AutoSyncService implements OnModuleInit, OnModuleDestroy {
           null,
         );
       }
-      return this.setSummary(source, {
-        configured: true,
-        status,
-        lastSyncAt: new Date().toISOString(),
-        recordsSeen,
-        autoPublishedCount,
-        quarantinedCount,
-        error: null,
-      });
+      return this.setSummary(
+        source,
+        {
+          configured: true,
+          status,
+          lastSyncAt: new Date().toISOString(),
+          recordsSeen,
+          autoPublishedCount,
+          quarantinedCount,
+          error: null,
+        },
+        {
+          commercialUseAllowed: rightsConfirmed && source.commercialUseAllowed,
+          licenseReviewed: rightsConfirmed && source.licenseReviewed,
+        },
+      );
     } catch (error: unknown) {
       const message = errorMessage(error);
       this.logger.error(
@@ -668,13 +698,20 @@ export class AutoSyncService implements OnModuleInit, OnModuleDestroy {
       | "commercialUseAllowed"
       | "licenseReviewed"
     >,
+    licenseOverride?: {
+      commercialUseAllowed: boolean;
+      licenseReviewed: boolean;
+    },
   ): { summary: ConnectorSyncSummary } {
     const completeSummary: ConnectorSyncSummary = {
       gameSlug: source.gameSlug,
       sourceName: source.sourceName,
       licenseType: source.licenseType,
-      commercialUseAllowed: source.commercialUseAllowed,
-      licenseReviewed: source.licenseReviewed,
+      commercialUseAllowed:
+        licenseOverride?.commercialUseAllowed ??
+        source.commercialUseAllowed,
+      licenseReviewed:
+        licenseOverride?.licenseReviewed ?? source.licenseReviewed,
       ...summary,
     };
     this.memorySyncByGame.set(source.gameSlug, completeSummary);

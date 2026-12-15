@@ -27,7 +27,7 @@ async function bootstrap(): Promise<void> {
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0),
     methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
-    allowedHeaders: "Content-Type, Accept, Authorization, x-admin-token",
+    allowedHeaders: "Content-Type, Accept, Authorization, x-admin-token, x-warxhub-csrf",
     credentials: true,
   });
   app.useGlobalPipes(

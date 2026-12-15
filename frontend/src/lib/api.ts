@@ -386,6 +386,7 @@ export interface FortniteApiLiveResponse<T> {
     | "API_KEY_NOT_CONFIGURED"
     | "TIER_LOCKED"
     | "UPSTREAM_UNAVAILABLE"
+    | "RIGHTS_NOT_CLEARED"
     | null;
   tierLocked: boolean;
   unavailable: boolean;
@@ -937,7 +938,8 @@ function isFortniteApiLiveResponse<T>(
     (value.messageCode !== null &&
       value.messageCode !== "API_KEY_NOT_CONFIGURED" &&
       value.messageCode !== "TIER_LOCKED" &&
-      value.messageCode !== "UPSTREAM_UNAVAILABLE") ||
+      value.messageCode !== "UPSTREAM_UNAVAILABLE" &&
+      value.messageCode !== "RIGHTS_NOT_CLEARED") ||
     (value.cachedAt !== null &&
       (typeof value.cachedAt !== "string" ||
         Number.isNaN(Date.parse(value.cachedAt)))) ||
@@ -964,7 +966,8 @@ function isFortniteApiLiveResponse<T>(
       value.tierLocked &&
       !value.unavailable) ||
     (value.status === "UNAVAILABLE" &&
-      value.messageCode === "UPSTREAM_UNAVAILABLE" &&
+      (value.messageCode === "UPSTREAM_UNAVAILABLE" ||
+        value.messageCode === "RIGHTS_NOT_CLEARED") &&
       !value.tierLocked &&
       value.unavailable)
   );
@@ -1685,3 +1688,72 @@ export function fetchFortniteStudioTools(
     { signal },
   );
 }
+
+export type FortniteIslandMapStatus =
+  | "LIVE"
+  | "RIGHTS_NOT_CLEARED"
+  | "PUBLIC_DISABLED"
+  | "UPSTREAM_UNAVAILABLE"
+  | "NOT_CONFIGURED";
+
+export interface FortniteIslandMapRights {
+  approvalStatus: string;
+  commercialAllowed: boolean;
+  liveDisplayAllowed: boolean;
+  imageHostingAllowed: boolean;
+  publicEnabled: boolean;
+}
+
+export interface FortniteIslandMapPayload {
+  sourceId: string;
+  sourceName: string;
+  season: string | null;
+  imageBlankUrl: string | null;
+  imagePoisUrl: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  pois: Array<{
+    id: string;
+    name: string;
+    category: "NAMED_LOCATION" | "LANDMARK" | "LOOT" | "NPC" | "EVENT";
+    x: number;
+    y: number;
+    rawX: number;
+    rawY: number;
+  }>;
+  attribution: string;
+}
+
+export interface FortniteIslandMapResponse {
+  status: FortniteIslandMapStatus;
+  messageCode: string | null;
+  rights: FortniteIslandMapRights;
+  data: FortniteIslandMapPayload | null;
+  cache: { cachedAt: string | null; expiresAt: string | null };
+}
+
+/**
+ * Fetches the rights-gated real island map. On a blocked payload `data` is
+ * null by contract — the UI must show the blocked state instead of a map.
+ */
+export async function fetchFortniteIslandMap(): Promise<FortniteIslandMapResponse> {
+  const response = await fetch(`${API_BASE_URL}/games/fortnite/island-map`, {
+    cache: "no-store",
+    headers: { accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new ApiRequestError(
+      `Island map request failed with ${response.status}`,
+      response.status,
+    );
+  }
+  const body = (await response.json()) as
+    | FortniteIslandMapResponse
+    | { data: FortniteIslandMapResponse };
+  // The backend wraps every payload in { data, meta }; unwrap it so callers
+  // always see the island map contract itself.
+  return "data" in body && body.data && "status" in body.data
+    ? (body.data as FortniteIslandMapResponse)
+    : (body as FortniteIslandMapResponse);
+}
+

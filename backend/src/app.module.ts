@@ -8,6 +8,7 @@ import { ApexModule } from "./modules/apex/apex.module";
 import { BfModule } from "./modules/bf/bf.module";
 import { FortniteModule } from "./modules/fortnite/fortnite.module";
 import { HealthModule } from "./modules/health/health.module";
+import { CommunityModule } from "./modules/community/community.module";
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { HealthModule } from "./modules/health/health.module";
     ApexModule,
     FortniteModule,
     DataIntelModule,
+    CommunityModule,
   ],
 })
 export class AppModule {}

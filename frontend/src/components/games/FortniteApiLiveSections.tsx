@@ -30,6 +30,8 @@ import {
 
 interface FortniteApiLiveSectionsProps {
   locale: "de" | "en";
+  /** Restrict the module tabs, e.g. to avoid duplicating a dominant map panel. */
+  moduleTabs?: ModuleTab[];
 }
 
 type LookupType = "displayName" | "accountId";
@@ -84,6 +86,7 @@ function unique(values: Array<string | null>): string[] {
 
 export function FortniteApiLiveSections({
   locale,
+  moduleTabs: availableModuleTabs,
 }: FortniteApiLiveSectionsProps) {
   const t = useTranslations("fortniteLive.apiSource");
   const [map, setMap] =
@@ -133,7 +136,9 @@ export function FortniteApiLiveSections({
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [leaderboardError, setLeaderboardError] = useState(false);
   const [showAllAreas, setShowAllAreas] = useState(false);
-  const [moduleTab, setModuleTab] = useState<ModuleTab>("tactical-map");
+  const [moduleTab, setModuleTab] = useState<ModuleTab>(
+    availableModuleTabs?.[0] ?? "tactical-map",
+  );
   const [arsenalSubTab, setArsenalSubTab] = useState<ArsenalSubTab>("weapons");
   const [statsSubTab, setStatsSubTab] = useState<StatsSubTab>("player");
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>("marshal");
@@ -350,6 +355,12 @@ export function FortniteApiLiveSections({
           {t("tierLockedDescription")}
         </p>
       );
+    if (response?.messageCode === "RIGHTS_NOT_CLEARED")
+      return (
+        <p aria-live="polite" className="fortnite-live-empty is-locked">
+          {t("rightsLockedDescription")}
+        </p>
+      );
     if (response?.status === "UNAVAILABLE")
       return (
         <p aria-live="polite" className="fortnite-live-empty is-error">
@@ -359,12 +370,16 @@ export function FortniteApiLiveSections({
     return null;
   }
 
-  const moduleTabs: ModuleTab[] = [
+  const allModuleTabs: ModuleTab[] = [
     "tactical-map",
     "arsenal-shop",
     "stats-replays",
     "studio-3d",
   ];
+  const moduleTabs =
+    availableModuleTabs && availableModuleTabs.length > 0
+      ? availableModuleTabs
+      : allModuleTabs;
 
   const arsenalSubTabs: ArsenalSubTab[] = [
     "weapons",
@@ -965,10 +980,9 @@ export function FortniteApiLiveSections({
       </label>
       {showAllAreas ? (
     <div className="fortnite-api-all-areas">
-      {renderModuleSection("tactical-map")}
-      {renderModuleSection("arsenal-shop")}
-      {renderModuleSection("stats-replays")}
-      {renderModuleSection("studio-3d")}
+      {moduleTabs.map((tab) => (
+        <div key={tab}>{renderModuleSection(tab)}</div>
+      ))}
     </div>
   ) : (
     <div

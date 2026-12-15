@@ -16,6 +16,7 @@ import type {
   ApiFortniteEventsData,
   ApiFortniteLiveResponse,
   ApiFortniteMapData,
+  ApiFortniteMessageCode,
   ApiFortnitePlayerLookup,
   ApiFortnitePlayerStats,
   ApiFortniteReplay,
@@ -335,10 +336,25 @@ export class ApiFortniteLiveService {
     emptyData: T,
     fetchData: () => Promise<T>,
   ): Promise<ApiFortniteLiveResponse<T>> {
-    await this.sourceRightsService.assertSourceActionAllowed(
-      SOURCE_ID,
-      "LIVE_DISPLAY",
-    );
+    try {
+      await this.sourceRightsService.assertSourceActionAllowed(
+        SOURCE_ID,
+        "LIVE_DISPLAY",
+      );
+    } catch (error: unknown) {
+      if (error instanceof ForbiddenException) {
+        // Fail closed: the rights registry denies live display for this source.
+        // Return a controlled blocked payload and never write it to the cache.
+        return this.response(
+          "UNAVAILABLE",
+          emptyData,
+          null,
+          null,
+          "RIGHTS_NOT_CLEARED",
+        );
+      }
+      throw error;
+    }
 
     if (!this.connector.isConfigured()) {
       return this.response("NOT_CONFIGURED", emptyData, null, null);
@@ -395,18 +411,20 @@ export class ApiFortniteLiveService {
     data: T,
     cachedAt: string | null,
     expiresAt: string | null,
+    messageCode?: Exclude<ApiFortniteMessageCode, null>,
   ): ApiFortniteLiveResponse<T> {
     return {
       status,
       sourceId: SOURCE_ID,
       messageCode:
-        status === "NOT_CONFIGURED"
+        messageCode ??
+        (status === "NOT_CONFIGURED"
           ? "API_KEY_NOT_CONFIGURED"
           : status === "TIER_LOCKED"
             ? "TIER_LOCKED"
             : status === "UNAVAILABLE"
               ? "UPSTREAM_UNAVAILABLE"
-              : null,
+              : null),
       tierLocked: status === "TIER_LOCKED",
       unavailable: status === "UNAVAILABLE",
       cachedAt,
@@ -485,7 +503,7 @@ export class ApiFortniteLiveService {
       return null;
     }
 
-    let meta = this.fortniteService.getMeta();
+    let meta = await this.fortniteService.getMeta();
     if (meta.pois.length === 0) {
       try {
         const { snapshot } = await this.fortniteConnector.fetchLiveData();
@@ -507,7 +525,7 @@ export class ApiFortniteLiveService {
             default: this.ttlSeconds("LIVE_CACHE_TTL_DEFAULT_SECONDS", 300),
           },
         );
-        meta = this.fortniteService.getMeta();
+        meta = await this.fortniteService.getMeta();
       } catch {
         return null;
       }

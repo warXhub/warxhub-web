@@ -8,6 +8,7 @@ export type ApiFortniteMessageCode =
   | "API_KEY_NOT_CONFIGURED"
   | "TIER_LOCKED"
   | "UPSTREAM_UNAVAILABLE"
+  | "RIGHTS_NOT_CLEARED"
   | null;
 
 export interface ApiFortniteLiveResponse<T> {

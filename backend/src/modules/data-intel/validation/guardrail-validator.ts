@@ -31,6 +31,16 @@ export type GuardrailResult =
       record: NormalizedGameRecord | null;
     };
 
+/**
+ * Rights authorization derived from the database rights registry
+ * (data_intel.data_sources). AUTO_PUBLISHED is only granted when
+ * `rightsConfirmed` is true; every other state fails closed.
+ */
+export interface SourceAuthorization {
+  rightsStatus: string;
+  rightsConfirmed: boolean;
+}
+
 const weaponClasses: Record<IntelGameSlug, readonly string[]> = {
   warzone: [
     "AR",
@@ -207,7 +217,17 @@ export function validateGameDataRecord(
   gameSlug: IntelGameSlug,
   source: GameDataSourceConfiguration,
   value: unknown,
+  authorization?: SourceAuthorization,
 ): GuardrailResult {
+  const rightsStatus = authorization?.rightsStatus ?? "UNVERIFIED";
+  if (!authorization || authorization.rightsConfirmed !== true) {
+    return {
+      outcome: "QUARANTINE",
+      reason: `SOURCE_RIGHTS_NOT_CONFIRMED: ${rightsStatus}`,
+      record: null,
+    };
+  }
+
   const record = normalizedRecord(gameSlug, value);
 
   if (nonCommercialLicense(source.licenseType)) {
@@ -249,6 +269,7 @@ export function validateGameDataRecord(
 export function validateFortniteMetadataRecord(
   source: GameDataSourceConfiguration,
   value: unknown,
+  authorization?: SourceAuthorization,
 ): GuardrailResult {
   if (!isRecord(value) || typeof value.kind !== "string") {
     return {
@@ -349,9 +370,14 @@ export function validateFortniteMetadataRecord(
     };
   }
 
-  return validateGameDataRecord("fortnite", source, {
-    externalId: value.externalId,
-    entityType: value.entityType,
-    name: value.name,
-  });
+  return validateGameDataRecord(
+    "fortnite",
+    source,
+    {
+      externalId: value.externalId,
+      entityType: value.entityType,
+      name: value.name,
+    },
+    authorization,
+  );
 }

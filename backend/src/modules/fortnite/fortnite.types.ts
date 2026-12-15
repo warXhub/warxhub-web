@@ -53,8 +53,8 @@ export interface FortniteMetaCache {
 export interface FortniteSourceMetadata {
   sourceName: "Fortnite-API (Public JSON)";
   licenseType: "Public API Metadata";
-  commercialUseAllowed: true;
-  licenseReviewed: true;
+  commercialUseAllowed: boolean;
+  licenseReviewed: boolean;
 }
 
 export interface FortniteMetaResponse extends FortniteLiveSnapshot {

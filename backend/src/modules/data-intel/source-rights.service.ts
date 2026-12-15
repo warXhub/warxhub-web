@@ -218,22 +218,56 @@ export class SourceRightsService {
     sourceId: string,
     action: SourceAction,
   ): Promise<SourceRightsRecord> {
-    const source = await this.getSourceById(sourceId);
-    if (!source) {
+    if (!this.databaseService.isConfigured()) {
       throw new ForbiddenException(
-        `Source ${sourceId} is not registered in the rights registry.`,
+        `Source-rights registry is not configured; source ${sourceId} is denied for ${action}.`,
       );
     }
+
+    let source: SourceRightsRecord | null;
+    try {
+      source = await this.getSourceById(sourceId);
+    } catch {
+      // Fail closed: any database error during a rights lookup denies the action.
+      throw new ForbiddenException(
+        `Source-rights lookup failed for ${sourceId}; ${action} is denied.`,
+      );
+    }
+
+    if (!source) {
+      throw new ForbiddenException(
+        `Source ${sourceId} is not registered in the rights registry; ${action} is denied.`,
+      );
+    }
+
     if (source.approvalStatus === "BLOCKED") {
       throw new ForbiddenException(
         `Source ${sourceId} is blocked for ${action}.`,
       );
     }
+
+    if (action === "LIVE_DISPLAY") {
+      if (
+        source.approvalStatus !== "APPROVED" ||
+        source.commercialAllowed !== true
+      ) {
+        const reason =
+          source.approvalStatus === "APPROVED" &&
+          source.commercialAllowed !== true
+            ? "commercial use has not been approved"
+            : `approval status is ${source.approvalStatus}`;
+        throw new ForbiddenException(
+          `Source ${sourceId} is not cleared for live display (${reason}).`,
+        );
+      }
+    }
+
     if (action === "PERSIST_ARCHIVE" && !source.storageAllowed) {
       throw new ForbiddenException(
         `Source ${sourceId} does not allow persistent archiving.`,
       );
     }
+
     if (
       action === "HOST_IMAGES" &&
       (!source.imageHostingAllowed || !source.gameRightsCleared)
